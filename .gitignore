@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+.DS_Store
+
+# Harness output dir & raw per-run dumps (regenerated locally)
+llm-bench/
+*.local.json

@@ -1,0 +1,6 @@
+model,concurrency,num_predict,ok,fail,wall_s,agg_tok_s,per_req_tok_s,ttft_s,lat_p50_s,lat_max_s,rep,label
+llama3.2:latest,1,64,1,0,4.56,14.04,15.37,0.39,4.56,4.56,0,models-llama32
+llama3.2:latest,1,64,1,0,4.58,13.97,15.21,0.37,4.58,4.58,1,models-llama32
+llama3.2:latest,1,64,1,0,4.53,14.14,15.39,0.37,4.53,4.53,2,models-llama32
+llama3.2:latest,1,64,1,0,4.5,14.22,15.47,0.36,4.5,4.5,3,models-llama32
+llama3.2:latest,1,64,1,0,4.54,14.1,15.34,0.37,4.54,4.54,4,models-llama32
