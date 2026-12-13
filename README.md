@@ -1,114 +1,114 @@
 # cpu-llm-capacity-planning
 
-Harness, data mentah, dan skrip analisis untuk studi empiris **penyajian LLM pada infrastruktur tanpa GPU**: penyetelan konkurensi (NUM_PARALLEL) dan perencanaan kapasitas di bawah sasaran layanan (SLO) *time-to-first-token* (TTFT).
+Benchmark harness, raw data, and analysis scripts for an empirical study on **serving LLMs on CPU-only infrastructure**: concurrency tuning (`NUM_PARALLEL`) and capacity planning under a *time-to-first-token* (TTFT) service-level objective (SLO).
 
-Repositori ini merupakan materi pendukung reproduksibilitas untuk artikel *"Penyajian Model Bahasa Besar (LLM) pada Infrastruktur Tanpa GPU: Studi Empiris Penyetelan Konkurensi dan Perencanaan Kapasitas"* (naskah sedang disiapkan).
+This repository provides reproducibility materials for the paper *"Serving Large Language Models (LLMs) on CPU-Only Infrastructure: An Empirical Study of Concurrency Tuning and Capacity Planning"* (manuscript in preparation).
 
-## Ringkasan
+## Overview
 
-Banyak organisasi memiliki server **CPU** tanpa akselerator GPU. Studi ini mengukur:
+Many organizations operate **CPU** servers without GPU accelerators. This study measures:
 
-1. **Laju decode satu permintaan** (*single-stream*) untuk lima model terbuka 2B–8B.
-2. **Pengaruh satu parameter konkurensi runtime** (`NUM_PARALLEL`) terhadap throughput agregat dan latensi (sebelum vs sesudah).
-3. **Titik jenuh (saturasi)** throughput pada 1–32 permintaan serentak, lalu menurunkannya menjadi aturan kapasitas pengguna serentak pada SLO TTFT tertentu.
+1. **Single-stream decode rate** across five open-weight 2B–8B models.
+2. **The impact of a single runtime concurrency parameter** (`NUM_PARALLEL`) on aggregate throughput and latency (before vs. after).
+3. **Throughput saturation** from 1 to 32 concurrent requests, translated into concurrent-user capacity rules under a target TTFT SLO.
 
-Temuan inti: menaikkan `NUM_PARALLEL` dari 1 → 4 (tanpa menambah perangkat keras) menaikkan throughput 8 pengguna 3,1–3,4× dan memangkas TTFT ~5×; throughput mendatar tepat pada titik konkurensi = `NUM_PARALLEL`.
+Key finding: raising `NUM_PARALLEL` from 1 → 4 (with no additional hardware) increases 8-user throughput by 3.1–3.4× and cuts TTFT by ~5×; aggregate throughput plateaus right at concurrency = `NUM_PARALLEL`.
 
-## Lingkungan uji
+## Test Environment
 
-| Komponen | Spesifikasi |
+| Component | Specification |
 |---|---|
-| CPU | 2× Intel Xeon Gold 5218 (total 32 inti fisik / 64 utas), AVX-512 + AVX512_VNNI, tanpa AMX |
-| GPU | — (tidak ada akselerator) |
+| CPU | 2× Intel Xeon Gold 5218 (32 physical cores / 64 threads total), AVX-512 + AVX512_VNNI, no AMX |
+| GPU | None (no accelerator) |
 | VM | 32 vCPU, 23 GiB RAM |
-| Runtime | Ollama 0.30.11 (backend llama.cpp), gateway kompatibel-OpenAI (AnythingLLM) |
-| Model | gemma2:2b, qwen2.5:3b, llama3.2:3b, phi4-mini (±3,8B), llama3.1:8b — seluruhnya kuantisasi 4-bit (Q4) |
+| Runtime | Ollama 0.30.11 (`llama.cpp` backend), OpenAI-compatible gateway (AnythingLLM) |
+| Models | `gemma2:2b`, `qwen2.5:3b`, `llama3.2:3b`, `phi4-mini` (~3.8B), `llama3.1:8b` — all 4-bit quantized (Q4) |
 
-## Struktur repositori
+## Repository Structure
 
 ```
 scripts/
-  llmbench.py      # harness benchmark (pustaka standar Python, tanpa dependensi)
-  make_figs.py     # membuat Gambar 1–5 dari CSV
-  model_stats.py   # ringkasan statistik karakterisasi model
+  llmbench.py      # benchmark harness (Python standard library, no dependencies)
+  make_figs.py     # generates Figures 1–5 from CSV files
+  model_stats.py   # summary statistics for model characterization
 data/
-  bench-before-np1.csv       # NUM_PARALLEL=1 (kondisi dasar)
-  bench-after-np4.csv        # NUM_PARALLEL=4 (kondisi tersetel)
-  bench-saturation-np4.csv   # sapuan 1–32, 3 ulangan
-  bench-models-single.csv    # karakterisasi 5 model, c=1, 5 ulangan
-  bench-models-llama32.csv   # karakterisasi llama3.2 (c=1)
+  bench-before-np1.csv       # NUM_PARALLEL=1 (baseline)
+  bench-after-np4.csv        # NUM_PARALLEL=4 (tuned)
+  bench-saturation-np4.csv   # concurrency sweep 1–32, 3 repetitions
+  bench-models-single.csv    # 5-model characterization, c=1, 5 repetitions
+  bench-models-llama32.csv   # llama3.2 characterization (c=1)
 figures/
   fig1..fig5 .png
 ```
 
-## Cara reproduksi
+## Reproduction
 
-**Prasyarat:** Python 3 (tanpa dependensi eksternal), Ollama berjalan lokal, model sudah di-`pull`.
+**Prerequisites:** Python 3 (no external dependencies), Ollama running locally, and the target models already pulled (`ollama pull`).
 
-Harness mengirim permintaan *streaming* langsung ke runtime lokal (`http://127.0.0.1:11434/api/generate`) dan mencatat per-batch: throughput agregat (tok/s), decode per-permintaan, TTFT, serta latensi p50/maksimum.
+The harness sends streaming requests directly to the local runtime (`http://127.0.0.1:11434/api/generate`) and records per-batch metrics: aggregate throughput (tok/s), per-request decode rate, TTFT, and p50/max latency.
 
-```
+```bash
 python3 scripts/llmbench.py <model1,model2,...> <c1,c2,...> [num_predict] [reps] [label]
 ```
 
-Contoh yang menghasilkan masing-masing CSV:
+Commands used to generate each CSV:
 
 ```bash
-# Kondisi dasar (server NUM_PARALLEL=1)
+# Baseline (server NUM_PARALLEL=1)
 python3 scripts/llmbench.py llama3.1:8b,qwen2.5:3b 1,2,4,8 64 1 before-np1
 
-# Kondisi tersetel (server NUM_PARALLEL=4)
+# Tuned (server NUM_PARALLEL=4)
 python3 scripts/llmbench.py llama3.1:8b,qwen2.5:3b 1,2,4,8 64 1 after-np4
 
-# Sapuan saturasi (3 ulangan)
+# Saturation sweep (3 repetitions)
 python3 scripts/llmbench.py llama3.1:8b,qwen2.5:3b 1,2,4,8,16,32 64 3 saturation-np4
 
-# Karakterisasi 5 model (c=1, 5 ulangan)
+# 5-model characterization (c=1, 5 repetitions)
 python3 scripts/llmbench.py gemma2:2b,qwen2.5:3b,phi4-mini,llama3.1:8b 1 64 5 models-single
 ```
 
-> `num_predict` (panjang keluaran) mengatur beban decode per permintaan agar perbandingan adil; ini **terpisah** dari `NUM_PARALLEL` yang mengatur jumlah permintaan paralel di sisi runtime.
+> `num_predict` (output length) fixes the per-request decode workload for fair comparisons; it is **independent** of `NUM_PARALLEL`, which controls the number of parallel requests handled by the runtime.
 
-Membuat gambar dari CSV:
+Generate figures from the CSV files:
 
 ```bash
-python3 scripts/make_figs.py     # periksa/atur path CSV di bagian atas skrip bila perlu
+python3 scripts/make_figs.py     # check/adjust CSV paths at the top of the script if needed
 ```
 
-## Konfigurasi runtime (variabel lingkungan Ollama)
+## Runtime Configuration (Ollama Environment Variables)
 
-Kondisi **tersetel** menggunakan:
+The **tuned** configuration uses:
 
 ```
-OLLAMA_NUM_PARALLEL=4        # tuas kapasitas utama (dasar = 1)
+OLLAMA_NUM_PARALLEL=4        # primary capacity lever (baseline = 1)
 OLLAMA_NUM_THREADS=16
-OLLAMA_KEEP_ALIVE=24h        # model tetap termuat (hindari cold start)
+OLLAMA_KEEP_ALIVE=24h        # keep models loaded (avoid cold starts)
 OLLAMA_MAX_LOADED_MODELS=3
 OLLAMA_FLASH_ATTENTION=1
 OLLAMA_KV_CACHE_TYPE=q8_0
-OLLAMA_HOST=127.0.0.1        # hanya loopback (bukan 0.0.0.0) demi keamanan
+OLLAMA_HOST=127.0.0.1        # loopback only (not 0.0.0.0) for security
 ```
 
-## Kamus data (kolom CSV)
+## Data Dictionary (CSV Columns)
 
-| Kolom | Arti |
+| Column | Description |
 |---|---|
-| `model` | nama model |
-| `concurrency` | jumlah permintaan serentak (c) |
-| `num_predict` | panjang keluaran per permintaan (token) |
-| `ok` / `fail` | jumlah permintaan sukses / gagal |
-| `wall_s` | waktu dinding batch (detik) |
-| `agg_tok_s` | throughput agregat (token/detik) |
-| `per_req_tok_s` | laju decode rata-rata per permintaan (token/detik) |
-| `ttft_s` | rata-rata time-to-first-token (detik) |
-| `lat_p50_s` / `lat_max_s` | latensi median / maksimum (detik) |
-| `rep` / `label` | indeks ulangan / label eksperimen |
+| `model` | Model name |
+| `concurrency` | Number of concurrent requests (`c`) |
+| `num_predict` | Output length per request (tokens) |
+| `ok` / `fail` | Number of succeeded / failed requests |
+| `wall_s` | Batch wall-clock time (seconds) |
+| `agg_tok_s` | Aggregate throughput (tokens/second) |
+| `per_req_tok_s` | Mean per-request decode rate (tokens/second) |
+| `ttft_s` | Mean time-to-first-token (seconds) |
+| `lat_p50_s` / `lat_max_s` | Median / maximum latency (seconds) |
+| `rep` / `label` | Repetition index / experiment label |
 
-## Lisensi
+## License
 
-- **Kode** (`scripts/`): MIT License (lihat `LICENSE`).
-- **Data & gambar** (`data/`, `figures/`): CC BY 4.0 — silakan dipakai ulang dengan atribusi.
+- **Code** (`scripts/`): MIT License (see `LICENSE`).
+- **Data & figures** (`data/`, `figures/`): CC BY 4.0 — free to reuse with attribution.
 
-## Sitasi
+## Citation
 
-Naskah sedang disiapkan. Entri sitasi akan ditambahkan setelah terbit.
+Manuscript in preparation. Citation details will be added upon publication.
